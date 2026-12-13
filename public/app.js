@@ -536,6 +536,68 @@ async function bootstrap() {
   });
   $('scanBtn').addEventListener('click', runScan);
   $('initLabBtn').addEventListener('click', initDemoLab);
+
+  // Upload files / folder & drag-and-drop
+  const handleFileListUpload = async (fileList) => {
+    const items = [...(fileList || [])];
+    if (items.length === 0) return;
+
+    const skippedDirs = ['/node_modules/', '/.git/objects/', '/.permguard-backups/'];
+    const payloadFiles = [];
+    for (const file of items.slice(0, 200)) {
+      const rel = file.webkitRelativePath || file.name;
+      const normRel = rel.replace(/\\/g, '/');
+      if (skippedDirs.some((d) => normRel.includes(d))) continue;
+      if (file.size > 1024 * 1024) continue;
+      const content = await file.text();
+      payloadFiles.push({ relativePath: normRel, content });
+    }
+
+    if (payloadFiles.length === 0) {
+      toast('No readable config files found in selection.', 'error');
+      return;
+    }
+
+    try {
+      const data = await api('/api/upload-scan', {
+        method: 'POST',
+        body: JSON.stringify({ files: payloadFiles })
+      });
+      state.targetDir = data.scan.targetDir;
+      $('targetDirInput').value = data.scan.targetDir;
+      renderScanResult(data.scan);
+      toast(`Uploaded ${data.filesUploaded} file(s): ${data.scan.summary.open} findings`, 'success');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+
+  $('uploadFilesBtn').addEventListener('click', () => {
+    $('uploadFilesInput').value = '';
+    $('uploadFilesInput').click();
+  });
+  $('uploadFolderBtn').addEventListener('click', () => {
+    $('uploadFolderInput').value = '';
+    $('uploadFolderInput').click();
+  });
+  $('uploadFilesInput').addEventListener('change', (e) => handleFileListUpload(e.target.files));
+  $('uploadFolderInput').addEventListener('change', (e) => handleFileListUpload(e.target.files));
+
+  const dropZone = $('dropZone');
+  dropZone.addEventListener('click', () => {
+    $('uploadFilesInput').value = '';
+    $('uploadFilesInput').click();
+  });
+  dropZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropZone.classList.add('drag-over');
+  });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+  dropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    handleFileListUpload(e.dataTransfer?.files);
+  });
   $('presetLabBtn').addEventListener('click', () => {
     $('targetDirInput').value = state.defaultTarget;
     runScan();
@@ -577,6 +639,27 @@ async function bootstrap() {
     if (state.activeFinding) applyFixIds([state.activeFinding.id]);
   });
 
+  $('drawerDownloadBtn').addEventListener('click', async () => {
+    if (!state.activeFinding) return;
+    const targetDir = encodeURIComponent($('targetDirInput').value.trim() || state.defaultTarget);
+    const rel = encodeURIComponent(state.activeFinding.relativePath);
+    try {
+      const res = await fetch(`/api/download-file?targetDir=${targetDir}&relativePath=${rel}`);
+      if (!res.ok) throw new Error('Could not download file');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = state.activeFinding.relativePath.split('/').pop() || 'config.txt';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
+
   $('drawerIgnoreBtn').addEventListener('click', async () => {
     if (!state.activeFinding) return;
     const targetDir = $('targetDirInput').value.trim() || state.defaultTarget;
@@ -595,6 +678,55 @@ async function bootstrap() {
   });
 
   // Sandbox events
+  const detectSnippetType = (filename, content) => {
+    const lower = filename.toLowerCase();
+    if (lower.includes('dockerfile')) return 'dockerfile';
+    if (lower.includes('docker-compose')) return 'docker_compose';
+    if (lower.endsWith('.tf')) return 'terraform';
+    if (lower.endsWith('.npmrc') || lower.endsWith('.pypirc')) return 'npmrc';
+    if (lower.endsWith('.yaml') || lower.endsWith('.yml')) {
+      return /services\s*:/i.test(content) && !/apiVersion\s*:/i.test(content) ? 'docker_compose' : 'kubernetes';
+    }
+    return 'iam_json';
+  };
+
+  $('uploadSnippetBtn').addEventListener('click', () => {
+    $('snippetFileInput').value = '';
+    $('snippetFileInput').click();
+  });
+  $('snippetFileInput').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    $('snippetType').value = detectSnippetType(file.name, text);
+    $('snippetInput').value = text;
+    await analyzeSnippet();
+    toast(`Loaded & analyzed ${file.name}`, 'success');
+  });
+
+  $('downloadFixedBtn').addEventListener('click', () => {
+    const fixed = $('snippetOutput').textContent || '';
+    const extMap = {
+      iam_json: 'policy.fixed.json',
+      terraform: 'main.fixed.tf',
+      kubernetes: 'rbac.fixed.yaml',
+      dockerfile: 'Dockerfile.fixed',
+      docker_compose: 'docker-compose.fixed.yml',
+      npmrc: 'npmrc.fixed'
+    };
+    const filename = extMap[$('snippetType').value] || 'config.fixed.txt';
+    const blob = new Blob([fixed], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast(`Downloaded ${filename}`, 'success');
+  });
+
   $('snippetType').addEventListener('change', () => {
     $('snippetInput').value = SAMPLE_SNIPPETS[$('snippetType').value] || '';
     analyzeSnippet();

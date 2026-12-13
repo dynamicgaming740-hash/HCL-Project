@@ -59,6 +59,10 @@
           <button id="presetSelfBtn" class="btn btn-ghost btn-sm" title="Switch to PermGuard Project Root">Self</button>
         </div>
         <div class="topbar-actions">
+          <input id="uploadFilesInput" type="file" multiple class="sr-only" />
+          <input id="uploadFolderInput" type="file" webkitdirectory multiple class="sr-only" />
+          <button id="uploadFilesBtn" class="btn btn-secondary" title="Upload one or more config files to scan">Upload Files</button>
+          <button id="uploadFolderBtn" class="btn btn-ghost" title="Upload a whole project folder to scan">Upload Folder</button>
           <button id="initLabBtn" class="btn btn-secondary">Reset Demo Lab</button>
           <button id="scanBtn" class="btn btn-primary">Run Scan</button>
           <button id="fixAllBtn" class="btn btn-success">Fix All Auto-Fixable</button>
@@ -72,6 +76,9 @@
 
       <!-- TAB 1: AUDIT & REMEDIATE -->
       <section id="tab-audit" class="tab-panel active">
+        <div id="dropZone" class="drop-zone" tabindex="0">
+          <span><strong>Drag &amp; drop files</strong> here (IAM JSON, Terraform <code>.tf</code>, Kubernetes <code>.yaml</code>, <code>Dockerfile</code>, <code>docker-compose.yml</code>, <code>.env</code>, <code>.npmrc</code>, scripts) or use <strong>Upload Files / Folder</strong> above to scan your own data.</span>
+        </div>
         <!-- KPI Cards -->
         <div class="kpi-grid">
           <div class="kpi-card score-card">
@@ -176,6 +183,7 @@
             <p>Paste any IAM JSON, Terraform HCL, Kubernetes RBAC YAML, Dockerfile, or docker-compose config for instant misconfiguration detection and least-privilege rewriting.</p>
           </div>
           <div class="sandbox-controls">
+            <input id="snippetFileInput" type="file" class="sr-only" />
             <select id="snippetType" class="select-input">
               <option value="iam_json">AWS / GCP IAM JSON</option>
               <option value="terraform">Terraform (.tf)</option>
@@ -184,6 +192,7 @@
               <option value="docker_compose">docker-compose.yml</option>
               <option value="npmrc">.npmrc Auth Config</option>
             </select>
+            <button id="uploadSnippetBtn" class="btn btn-secondary">Upload File</button>
             <button id="loadSampleSnippetBtn" class="btn btn-ghost">Load Sample</button>
             <button id="analyzeSnippetBtn" class="btn btn-primary">Identify &amp; Correct</button>
           </div>
@@ -197,7 +206,10 @@
           <div class="code-card">
             <div class="code-card-head">
               <span>Hardened Least-Privilege Output</span>
-              <button id="copyFixedBtn" class="btn btn-ghost btn-sm">Copy Output</button>
+              <div style="display:flex;gap:6px;">
+                <button id="copyFixedBtn" class="btn btn-ghost btn-sm">Copy Output</button>
+                <button id="downloadFixedBtn" class="btn btn-ghost btn-sm">Download Fixed</button>
+              </div>
             </div>
             <pre id="snippetOutput" class="code-preview"></pre>
           </div>
@@ -271,6 +283,7 @@
     </div>
 
     <div class="drawer-foot">
+      <button id="drawerDownloadBtn" class="btn btn-ghost">Download File</button>
       <button id="drawerIgnoreBtn" class="btn btn-ghost">Ignore Finding</button>
       <button id="drawerFixBtn" class="btn btn-success">Apply Auto-Fix</button>
     </div>

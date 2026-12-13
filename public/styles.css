@@ -857,6 +857,36 @@ body {
 .toast-success { border-color: var(--success); }
 .toast-error { border-color: var(--critical); }
 
+/* Upload / Drop Zone */
+.drop-zone {
+  border: 1px dashed var(--border);
+  background: rgba(15, 23, 42, 0.7);
+  border-radius: 10px;
+  padding: 11px 16px;
+  margin-bottom: 16px;
+  font-size: 13px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.drop-zone:hover,
+.drop-zone.drag-over {
+  border-color: var(--primary);
+  background: rgba(56, 189, 248, 0.08);
+  color: var(--text);
+}
+
+.drop-zone code {
+  font-family: var(--mono);
+  color: var(--primary);
+  font-size: 12px;
+}
+
 @media (max-width: 1080px) {
   .app-shell { grid-template-columns: 1fr; }
   .sidebar { border-right: none; border-bottom: 1px solid var(--border); }

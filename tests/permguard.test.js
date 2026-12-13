@@ -231,6 +231,42 @@ test('REST API endpoints and static dashboard operate end-to-end', async () => {
     const htmlRes = await dispatchHttp(server, 'GET', '/');
     assert.equal(htmlRes.status, 200);
     assert.match(htmlRes.text, /PermGuard/);
+
+    // Upload files & scan + fix + download
+    const uploadRes = await dispatchHttp(server, 'POST', '/api/upload-scan', {
+      files: [
+        {
+          relativePath: 'aws/policy.json',
+          content: JSON.stringify({
+            Version: '2012-10-17',
+            Statement: [{ Sid: 'Wildcard', Effect: 'Allow', Action: '*', Resource: '*' }]
+          })
+        }
+      ]
+    });
+    assert.equal(uploadRes.status, 200);
+    const uploadData = uploadRes.json();
+    assert.equal(uploadData.filesUploaded, 1);
+    assert.equal(uploadData.scan.findings.length, 1);
+
+    try {
+      const fixUploadRes = await dispatchHttp(server, 'POST', '/api/fix', {
+        targetDir: uploadData.uploadDir,
+        fixAll: true
+      });
+      assert.equal(fixUploadRes.status, 200);
+      assert.equal(fixUploadRes.json().scan.summary.open, 0);
+
+      const dlRes = await dispatchHttp(
+        server,
+        'GET',
+        `/api/download-file?targetDir=${encodeURIComponent(uploadData.uploadDir)}&relativePath=aws/policy.json`
+      );
+      assert.equal(dlRes.status, 200);
+      assert.match(dlRes.text, /aws:SecureTransport/);
+    } finally {
+      await fs.rm(uploadData.uploadDir, { recursive: true, force: true });
+    }
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }

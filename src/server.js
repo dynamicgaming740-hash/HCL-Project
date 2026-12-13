@@ -1,6 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { RULES } from './core/ruleRegistry.js';
 import { computeSummary } from './core/models.js';
@@ -118,6 +119,63 @@ export function createAppServer(options = {}) {
         const labInfo = await generateVulnerableLab(target);
         const scan = await runEnrichedScan(target, 'all');
         return sendJson(res, 200, { labInfo, scan });
+      }
+
+      if (pathname === '/api/upload-scan' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const incomingFiles = Array.isArray(body.files) ? body.files : [];
+        if (incomingFiles.length === 0) {
+          return sendJson(res, 400, { error: 'Please select at least one file to upload and scan.' });
+        }
+
+        const batchId = `upload-${new Date().toISOString().replace(/[:.]/g, '-')}-${crypto.randomBytes(2).toString('hex')}`;
+        const uploadRoot = path.join(PROJECT_ROOT, 'uploaded-workspaces', batchId);
+        await fs.mkdir(uploadRoot, { recursive: true });
+
+        let filesUploaded = 0;
+        for (const item of incomingFiles) {
+          if (!item || typeof item.relativePath !== 'string') continue;
+          const cleanRel = item.relativePath
+            .replace(/\\/g, '/')
+            .replace(/^\/+/, '')
+            .split('/')
+            .filter((seg) => seg && seg !== '.' && seg !== '..')
+            .join('/');
+          if (!cleanRel) continue;
+
+          const destPath = path.resolve(uploadRoot, cleanRel);
+          if (!destPath.startsWith(uploadRoot + path.sep) && destPath !== uploadRoot) continue;
+
+          await fs.mkdir(path.dirname(destPath), { recursive: true });
+          await fs.writeFile(destPath, String(item.content ?? ''), 'utf8');
+          filesUploaded += 1;
+        }
+
+        if (filesUploaded === 0) {
+          return sendJson(res, 400, { error: 'No valid file paths were provided.' });
+        }
+
+        const scan = await runEnrichedScan(uploadRoot, 'all');
+        return sendJson(res, 200, { uploadDir: uploadRoot, filesUploaded, scan });
+      }
+
+      if (pathname === '/api/download-file' && req.method === 'GET') {
+        const target = normalizeTarget(urlObj.searchParams.get('targetDir'));
+        const rel = String(urlObj.searchParams.get('relativePath') || '').replace(/^\/+/, '');
+        const resolved = path.resolve(target, rel);
+        if (!resolved.startsWith(target + path.sep) && resolved !== target) {
+          return sendJson(res, 403, { error: 'Invalid file path' });
+        }
+        const content = await fs.readFile(resolved, 'utf8').catch(() => null);
+        if (content === null) {
+          return sendJson(res, 404, { error: 'File not found' });
+        }
+        const downloadName = path.basename(resolved).replace(/["\r\n]/g, '_');
+        res.writeHead(200, {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Content-Disposition': `attachment; filename="${downloadName}"`
+        });
+        return res.end(content);
       }
 
       if (pathname === '/api/preview' && req.method === 'POST') {

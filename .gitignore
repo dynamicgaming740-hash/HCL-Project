@@ -1,6 +1,7 @@
 node_modules/
 .permguard-backups/
 sample-workspace/
+uploaded-workspaces/
 .env
 .env.*
 *.pem
