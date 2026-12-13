@@ -35,7 +35,7 @@ export async function previewFindingFix(finding) {
     const grantPerm = isDir ? '(OI)(CI)(F)' : '(F)';
     const command =
       process.platform === 'win32'
-        ? `icacls "${finding.relativePath}" /inheritance:r /grant:r "${user}:${grantPerm}"`
+        ? `icacls "${finding.relativePath}" /inheritance:r /remove:g Everyone "BUILTIN\\Users" "NT AUTHORITY\\Authenticated Users" /grant:r "${user}:${grantPerm}"`
         : `chmod ${isDir ? '0700' : '0600'} "${finding.relativePath}"`;
 
     return {
@@ -78,28 +78,67 @@ export async function previewFindingFix(finding) {
   };
 }
 
-/**
- * Apply OS-level ACL restriction (Windows icacls or POSIX chmod 0600).
- */
-async function applyFileAclFix(filePath, backupDir, relPath, isDirectory = false) {
-  if (process.platform === 'win32') {
-    const safeName = relPath.replace(/[^a-zA-Z0-9._-]/g, '_') + '.acl';
-    const aclBackupPath = path.join(backupDir, safeName);
+function parseIcaclsSnapshot(stdout, targetPath) {
+  const lines = stdout
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
 
-    // Save exact Windows DACL before modifying so rollback restores 100% faithfully
-    await execFileAsync('icacls', [filePath, '/save', aclBackupPath], { timeout: 5000 });
+  const entries = [];
+  let hasInherited = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    let line = lines[i];
+    if (/^Successfully processed/i.test(line)) continue;
+    if (i === 0 && line.toLowerCase().startsWith(targetPath.toLowerCase())) {
+      line = line.slice(targetPath.length).trim();
+    }
+    const colonIdx = line.indexOf(':');
+    if (colonIdx <= 0) continue;
+    const principal = line.slice(0, colonIdx).trim();
+    const perms = line.slice(colonIdx + 1).trim();
+    if (/\(I\)/i.test(perms)) {
+      hasInherited = true;
+    } else {
+      // Explicit ACE (non-inherited): strip any (I) marker if present and store
+      entries.push({ principal, perms });
+    }
+  }
+
+  return { hasInherited, explicitEntries: entries };
+}
+
+/**
+ * Apply OS-level ACL restriction (Windows icacls or POSIX chmod 0600/0700).
+ */
+async function applyFileAclFix(filePath, _backupDir, relPath, isDirectory = false) {
+  if (process.platform === 'win32') {
+    const { stdout } = await execFileAsync('icacls', [filePath], { timeout: 5000 });
+    const daclSnapshot = parseIcaclsSnapshot(stdout, filePath);
 
     const user = os.userInfo().username;
-    const grantSpec = isDirectory ? `${user}:(OI)(CI)(F)` : `${user}:(F)`;
-    await execFileAsync('icacls', [filePath, '/inheritance:r', '/grant:r', grantSpec], {
-      timeout: 5000
-    });
+    const qualifiedUser = process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\${user}` : user;
+    const grantSpec = isDirectory ? `${qualifiedUser}:(OI)(CI)(F)` : `${qualifiedUser}:(F)`;
+    await execFileAsync(
+      'icacls',
+      [
+        filePath,
+        '/inheritance:r',
+        '/remove:g',
+        '*S-1-1-0',
+        '*S-1-5-32-545',
+        '*S-1-5-11',
+        '/grant:r',
+        grantSpec
+      ],
+      { timeout: 5000 }
+    );
 
     return {
       type: 'windows_acl',
-      aclBackupFile: safeName,
+      daclSnapshot,
       isDirectory,
-      summary: `Restricted Windows ACL on ${isDirectory ? 'directory' : 'file'} ${relPath} exclusively to ${user} (${isDirectory ? '(OI)(CI)(F)' : '(F)'})`
+      summary: `Restricted Windows ACL on ${isDirectory ? 'directory' : 'file'} ${relPath} exclusively to ${qualifiedUser} (${isDirectory ? '(OI)(CI)(F)' : '(F)'})`
     };
   }
 
@@ -340,9 +379,17 @@ export async function rollbackSnapshot(targetDir, snapshotId) {
         restored.push({ relativePath: item.relativePath, action: 'removed_created_file' });
       }
     } else if (item.type === 'windows_acl' && process.platform === 'win32') {
-      const aclFile = path.join(snapshotDir, item.aclBackupFile);
-      const parentDir = path.dirname(item.filePath);
-      await execFileAsync('icacls', [parentDir, '/restore', aclFile], { timeout: 5000 });
+      const snap = item.daclSnapshot;
+      if (snap) {
+        if (snap.hasInherited) {
+          await execFileAsync('icacls', [item.filePath, '/inheritance:e'], { timeout: 5000 }).catch(() => {});
+        }
+        for (const ace of snap.explicitEntries || []) {
+          await execFileAsync('icacls', [item.filePath, '/grant', `${ace.principal}:${ace.perms}`], {
+            timeout: 5000
+          }).catch(() => {});
+        }
+      }
       restored.push({ relativePath: item.relativePath, action: 'restored_windows_acl' });
     } else if (item.type === 'posix_mode' && process.platform !== 'win32') {
       await fs.chmod(item.filePath, item.originalMode);

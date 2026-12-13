@@ -181,6 +181,8 @@ function updateSelectionControls() {
   const count = state.selectedIds.size;
   $('selectedCount').textContent = `${count} selected`;
   $('fixSelectedBtn').disabled = count === 0;
+  const visible = getFilteredFindings();
+  $('selectAllCheckbox').checked = visible.length > 0 && visible.every((f) => state.selectedIds.has(f.id));
 }
 
 function renderFindingsTable() {
@@ -484,9 +486,27 @@ async function analyzeSnippet() {
   }
 }
 
-function triggerExport(format) {
+async function triggerExport(format) {
   const targetDir = encodeURIComponent($('targetDirInput').value.trim() || state.defaultTarget);
-  window.location.href = `/api/export?targetDir=${targetDir}&format=${format}`;
+  try {
+    const res = await fetch(`/api/export?targetDir=${targetDir}&format=${format}`);
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || `Export failed (HTTP ${res.status})`);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `permguard-report.${format}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast(`Exported permguard-report.${format}`, 'success');
+  } catch (err) {
+    toast(err.message, 'error');
+  }
 }
 
 async function bootstrap() {
@@ -511,6 +531,9 @@ async function bootstrap() {
   });
 
   // Wire topbar actions
+  $('targetDirInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') runScan();
+  });
   $('scanBtn').addEventListener('click', runScan);
   $('initLabBtn').addEventListener('click', initDemoLab);
   $('presetLabBtn').addEventListener('click', () => {
@@ -558,13 +581,17 @@ async function bootstrap() {
     if (!state.activeFinding) return;
     const targetDir = $('targetDirInput').value.trim() || state.defaultTarget;
     const ignored = state.activeFinding.status !== 'ignored';
-    const data = await api('/api/ignore', {
-      method: 'POST',
-      body: JSON.stringify({ targetDir, findingId: state.activeFinding.id, ignored })
-    });
-    renderScanResult(data.scan);
-    closeInspector();
-    toast(ignored ? 'Finding ignored' : 'Finding reopened', 'info');
+    try {
+      const data = await api('/api/ignore', {
+        method: 'POST',
+        body: JSON.stringify({ targetDir, findingId: state.activeFinding.id, ignored })
+      });
+      renderScanResult(data.scan);
+      closeInspector();
+      toast(ignored ? 'Finding ignored' : 'Finding reopened', 'info');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
   });
 
   // Sandbox events
@@ -578,8 +605,22 @@ async function bootstrap() {
   });
   $('analyzeSnippetBtn').addEventListener('click', analyzeSnippet);
   $('copyFixedBtn').addEventListener('click', async () => {
-    await navigator.clipboard.writeText($('snippetOutput').textContent || '');
-    toast('Copied hardened output', 'success');
+    const text = $('snippetOutput').textContent || '';
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const tmp = document.createElement('textarea');
+        tmp.value = text;
+        document.body.appendChild(tmp);
+        tmp.select();
+        document.execCommand('copy');
+        tmp.remove();
+      }
+      toast('Copied hardened output', 'success');
+    } catch (err) {
+      toast('Copy failed: ' + err.message, 'error');
+    }
   });
 
   // Rules & history

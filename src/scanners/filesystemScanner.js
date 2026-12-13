@@ -40,12 +40,17 @@ async function inspectWindowsAcl(filePath) {
       .filter(Boolean);
 
     const broadEntries = [];
-    for (const line of lines) {
+    for (let idx = 0; idx < lines.length; idx++) {
+      let line = lines[idx];
       // Skip summary line like "Successfully processed 1 files..."
       if (/^Successfully processed/i.test(line)) continue;
+      // On the first line, icacls prefixes the target path before the first principal
+      if (idx === 0 && line.toLowerCase().startsWith(filePath.toLowerCase())) {
+        line = line.slice(filePath.length).trim();
+      }
       const lower = line.toLowerCase();
       for (const principal of BROAD_WIN_PRINCIPALS) {
-        if (lower.includes(`${principal}:`)) {
+        if (lower.startsWith(`${principal}:`) || lower.includes(`\\${principal}:`) || lower.includes(` ${principal}:`)) {
           // Check if permission mask includes (F), (M), (RX), (R), (W), etc.
           const permMatch = line.match(/:\s*(.*)$/);
           const permStr = permMatch ? permMatch[1].trim() : line;

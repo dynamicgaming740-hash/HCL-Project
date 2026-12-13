@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   scanWorkspace,
   applyRemediations,
@@ -12,6 +13,10 @@ import {
   exportAsHtml,
   startServer
 } from '../src/index.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const PROJECT_ROOT = path.resolve(__dirname, '..');
 
 function parseArgs(argv) {
   const args = { _: [], flags: {} };
@@ -145,7 +150,7 @@ async function main() {
   if (cmd === 'serve') {
     const port = Number(flags.port || 4310);
     // Ensure sample-workspace exists on first start so dashboard works immediately out of the box
-    const sampleDir = path.resolve('./sample-workspace');
+    const sampleDir = path.join(PROJECT_ROOT, 'sample-workspace');
     const exists = await fs.stat(sampleDir).catch(() => null);
     if (!exists) {
       await generateVulnerableLab(sampleDir);

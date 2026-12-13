@@ -53,14 +53,25 @@ export function createAppServer(options = {}) {
   const defaultLabDir = options.defaultTarget || path.join(PROJECT_ROOT, 'sample-workspace');
   const ignoredByTarget = new Map();
 
+  function normalizeTarget(raw) {
+    const cleaned = String(raw || '').trim().replace(/^["']|["']$/g, '');
+    return path.resolve(cleaned || defaultLabDir);
+  }
+
   function getIgnoredSet(targetDir) {
-    const abs = path.resolve(targetDir);
+    const abs = normalizeTarget(targetDir);
     if (!ignoredByTarget.has(abs)) ignoredByTarget.set(abs, new Set());
     return ignoredByTarget.get(abs);
   }
 
   async function runEnrichedScan(targetDir, domain = 'all') {
-    const abs = path.resolve(targetDir || defaultLabDir);
+    const abs = normalizeTarget(targetDir);
+    if (abs === path.resolve(defaultLabDir)) {
+      const exists = await fs.stat(abs).catch(() => null);
+      if (!exists) {
+        await generateVulnerableLab(abs);
+      }
+    }
     const scan = await scanWorkspace(abs, { domain });
     const ignoredSet = getIgnoredSet(abs);
 
@@ -102,8 +113,8 @@ export function createAppServer(options = {}) {
 
       if (pathname === '/api/lab/init' && req.method === 'POST') {
         const body = await readJsonBody(req);
-        const target = body.targetDir || defaultLabDir;
-        ignoredByTarget.delete(path.resolve(target));
+        const target = normalizeTarget(body.targetDir);
+        ignoredByTarget.delete(target);
         const labInfo = await generateVulnerableLab(target);
         const scan = await runEnrichedScan(target, 'all');
         return sendJson(res, 200, { labInfo, scan });

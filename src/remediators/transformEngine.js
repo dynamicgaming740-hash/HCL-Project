@@ -8,11 +8,24 @@ const DEFAULT_GITIGNORE_RULES = [
   '.env.*',
   '*.pem',
   '*.key',
+  '*.p12',
+  '*.pfx',
+  '*.jks',
   'id_rsa',
   'id_ed25519',
+  'id_ecdsa',
+  'id_dsa',
   'credentials.json',
   'secrets.json',
-  'secrets.yaml'
+  'secrets.yaml',
+  'secrets.yml',
+  'secrets.toml',
+  'secrets.env',
+  'secret.json',
+  'secret.yaml',
+  'secret.yml',
+  'secret.toml',
+  'secret.env'
 ];
 
 const SVC_LEAST_PRIVILEGE_MAP = {
@@ -67,7 +80,7 @@ function transformIamJson(content, fixMeta = {}) {
       }
     }
     stmt.Action = [...new Set(narrowed)];
-    if (stmt.Resource === '*') {
+    if (stmt.Resource === '*' || (Array.isArray(stmt.Resource) && stmt.Resource.includes('*'))) {
       stmt.Resource = 'arn:aws:s3:::app-scoped-bucket/*';
     }
   } else if (fixMeta.issue === 'escalation') {
@@ -138,8 +151,13 @@ function transformKubernetesYaml(content, strategy) {
   if (strategy === 'k8s_scope_secrets') {
     if (!/resourceNames\s*:/i.test(updated)) {
       updated = updated.replace(
-        /^([ \t]*)resources:\s*(?:\[\s*["']?secrets["']?\s*\]|\r?\n\1\s*-\s*["']?secrets["']?)/gim,
-        (match, indent) => `${match}\n${indent}resourceNames: ["app-runtime-secret"]`
+        /^([ \t]*)resources:\s*(?:\[\s*["']?(?:secrets|\*)["']?\s*\]|(?:\r?\n\1[ \t]*-\s*[^\r\n]+)+)/gim,
+        (match, indent) => {
+          if (/secrets|\*/i.test(match)) {
+            return `${match}\n${indent}resourceNames: ["app-runtime-secret"]`;
+          }
+          return match;
+        }
       );
     }
     updated = updated.replace(/verbs:\s*\[\s*["']?\*["']?\s*\]/g, 'verbs: ["get"]');
@@ -212,6 +230,7 @@ function transformDockerCompose(content, fixMeta = {}) {
   } else if (fixMeta.issue === 'cap_add') {
     updated = updated
       .replace(/^\s*-\s*["']?(ALL|SYS_ADMIN|NET_ADMIN)["']?\s*\r?\n?/gim, '')
+      .replace(/^[ \t]*cap_add:\s*\r?\n(?=[ \t]*[a-zA-Z_]+:|$)/gim, '')
       .replace(/cap_add:\s*\[[^\]]*\]/gi, 'cap_drop: ["ALL"]');
   } else if (fixMeta.issue === 'docker_sock') {
     updated = updated.replace(

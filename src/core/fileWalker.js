@@ -37,6 +37,8 @@ export async function walkWorkspace(rootDir, maxFiles = 2000) {
 
       if (entry.isDirectory()) {
         if (IGNORED_DIRS.has(entry.name)) continue;
+        // Skip generated sample-workspace when scanning a parent repo root
+        if (entry.name === 'sample-workspace' && currentDir === absRoot) continue;
         // Skip internal .git storage dirs, but allow .git/config inspection
         if (path.basename(currentDir) === '.git' && IGNORED_GIT_SUBDIRS.has(entry.name)) {
           continue;
@@ -77,6 +79,7 @@ export async function walkDirectories(rootDir, maxDirs = 500) {
       if (dirs.length >= maxDirs) break;
       if (!entry.isDirectory()) continue;
       if (IGNORED_DIRS.has(entry.name) || entry.name === '.git') continue;
+      if (entry.name === 'sample-workspace' && currentDir === absRoot) continue;
       const fullPath = path.join(currentDir, entry.name);
       const relPath = path.relative(absRoot, fullPath).replace(/\\/g, '/');
       dirs.push({
