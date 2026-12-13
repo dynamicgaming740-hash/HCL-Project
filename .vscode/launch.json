@@ -1,0 +1,23 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "Start PermGuard Server",
+      "program": "${workspaceFolder}/bin/permguard.js",
+      "args": ["serve", "--port", "4310"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "Scan Sample Workspace",
+      "program": "${workspaceFolder}/bin/permguard.js",
+      "args": ["scan", "./sample-workspace"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    }
+  ]
+}

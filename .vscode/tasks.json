@@ -1,0 +1,34 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Start PermGuard Dashboard",
+      "type": "shell",
+      "command": "npm start",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Run PermGuard Tests",
+      "type": "shell",
+      "command": "npm test",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Reset Vulnerable Demo Lab",
+      "type": "shell",
+      "command": "node bin/permguard.js init-lab ./sample-workspace",
+      "problemMatcher": []
+    },
+    {
+      "label": "Scan Demo Lab",
+      "type": "shell",
+      "command": "node bin/permguard.js scan ./sample-workspace",
+      "problemMatcher": []
+    }
+  ]
+}

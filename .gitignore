@@ -1,0 +1,12 @@
+node_modules/
+.permguard-backups/
+sample-workspace/
+.env
+.env.*
+*.pem
+*.key
+id_rsa
+id_ed25519
+credentials.json
+secrets.json
+secrets.yaml

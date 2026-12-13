@@ -1,0 +1,30 @@
+{
+  "name": "permguard",
+  "version": "1.0.0",
+  "description": "All-in-one Permission Misconfiguration Identification & Auto-Correction Platform for Filesystem/OS, Cloud IAM/IaC, Kubernetes RBAC, and Git/Containers",
+  "type": "module",
+  "main": "src/index.js",
+  "bin": {
+    "permguard": "./bin/permguard.js"
+  },
+  "scripts": {
+    "start": "node bin/permguard.js serve --port 4310",
+    "scan": "node bin/permguard.js scan",
+    "init-lab": "node bin/permguard.js init-lab",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "keywords": [
+    "security",
+    "permissions",
+    "iam",
+    "rbac",
+    "misconfiguration",
+    "remediation",
+    "audit",
+    "devsecops"
+  ],
+  "license": "MIT"
+}

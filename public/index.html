@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PermGuard — Permission Misconfiguration Auditor &amp; Auto-Remediator</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">PermGuard</div>
+          <div class="brand-sub">Least-Privilege Engine</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" role="tablist">
+        <button class="nav-btn active" data-tab="audit">
+          <span>Audit &amp; Remediate</span>
+          <span class="badge" id="navOpenBadge">0</span>
+        </button>
+        <button class="nav-btn" data-tab="sandbox">
+          <span>Policy Analyzer</span>
+        </button>
+        <button class="nav-btn" data-tab="history">
+          <span>Changes &amp; Rollback</span>
+          <span class="badge badge-muted" id="navSnapBadge">0</span>
+        </button>
+        <button class="nav-btn" data-tab="rules">
+          <span>Policy Rulebook</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="env-pill" id="platformBadge">Detecting OS...</div>
+        <div class="sidebar-hint">
+          Scans OS ACLs (icacls/stat), AWS &amp; GCP IAM, Terraform, Kubernetes RBAC, Docker &amp; Git configs.
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-content">
+      <!-- Top Control Bar -->
+      <header class="topbar">
+        <div class="target-group">
+          <label for="targetDirInput" class="sr-only">Workspace Path</label>
+          <input id="targetDirInput" type="text" class="target-input" placeholder="Path to workspace directory..." />
+          <button id="presetLabBtn" class="btn btn-ghost btn-sm" title="Switch to Sample Vulnerable Lab">Lab</button>
+          <button id="presetSelfBtn" class="btn btn-ghost btn-sm" title="Switch to PermGuard Project Root">Self</button>
+        </div>
+        <div class="topbar-actions">
+          <button id="initLabBtn" class="btn btn-secondary">Reset Demo Lab</button>
+          <button id="scanBtn" class="btn btn-primary">Run Scan</button>
+          <button id="fixAllBtn" class="btn btn-success">Fix All Auto-Fixable</button>
+          <div class="export-group">
+            <button id="exportMdBtn" class="btn btn-ghost btn-sm" title="Download Markdown Audit Report">.md</button>
+            <button id="exportHtmlBtn" class="btn btn-ghost btn-sm" title="Download HTML Audit Report">.html</button>
+            <button id="exportJsonBtn" class="btn btn-ghost btn-sm" title="Download JSON Audit Report">.json</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- TAB 1: AUDIT & REMEDIATE -->
+      <section id="tab-audit" class="tab-panel active">
+        <!-- KPI Cards -->
+        <div class="kpi-grid">
+          <div class="kpi-card score-card">
+            <div class="score-ring-wrap">
+              <svg class="score-ring" viewBox="0 0 100 100">
+                <circle class="ring-bg" cx="50" cy="50" r="42" />
+                <circle class="ring-fg" id="scoreRingFg" cx="50" cy="50" r="42" stroke-dasharray="263.89" stroke-dashoffset="263.89" />
+              </svg>
+              <div class="score-center">
+                <div class="score-num" id="scoreValue">--</div>
+                <div class="score-max">/100</div>
+              </div>
+            </div>
+            <div>
+              <div class="kpi-label">Posture Score</div>
+              <div class="posture-label" id="postureLabel">Ready to scan</div>
+              <div class="kpi-meta" id="scanMeta">0 files scanned</div>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">Critical</div>
+            <div class="kpi-num sev-text-critical" id="kpiCritical">0</div>
+            <div class="kpi-meta">Immediate escalation risk</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">High</div>
+            <div class="kpi-num sev-text-high" id="kpiHigh">0</div>
+            <div class="kpi-meta">Over-broad privileges</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Medium / Low</div>
+            <div class="kpi-num sev-text-medium" id="kpiMedLow">0</div>
+            <div class="kpi-meta">Hygiene &amp; exposure gaps</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Auto-Fixable Open</div>
+            <div class="kpi-num sev-text-success" id="kpiFixable">0</div>
+            <div class="kpi-meta"><span id="kpiFixed">0</span> fixed this state</div>
+          </div>
+        </div>
+
+        <!-- Domain Breakdown Bar -->
+        <div class="domain-strip" id="domainStrip"></div>
+
+        <!-- Filter & Batch Toolbar -->
+        <div class="toolbar">
+          <div class="filter-group">
+            <input id="searchInput" type="search" class="search-input" placeholder="Search rule, file, or description..." />
+            <select id="domainFilter" class="select-input">
+              <option value="all">All Domains</option>
+              <option value="filesystem">Filesystem &amp; OS</option>
+              <option value="cloud_iam">Cloud IAM &amp; IaC</option>
+              <option value="kubernetes">Kubernetes RBAC</option>
+              <option value="container_git">Git &amp; Containers</option>
+            </select>
+            <select id="severityFilter" class="select-input">
+              <option value="all">All Severities</option>
+              <option value="critical">Critical</option>
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+            <select id="statusFilter" class="select-input">
+              <option value="open">Open Only</option>
+              <option value="all">All Statuses</option>
+              <option value="ignored">Ignored</option>
+            </select>
+          </div>
+          <div class="batch-actions">
+            <span id="selectedCount" class="selected-count">0 selected</span>
+            <button id="fixSelectedBtn" class="btn btn-secondary btn-sm" disabled>Fix Selected</button>
+          </div>
+        </div>
+
+        <!-- Findings Table -->
+        <div class="table-card">
+          <table class="findings-table">
+            <thead>
+              <tr>
+                <th class="col-check"><input type="checkbox" id="selectAllCheckbox" aria-label="Select all visible findings" /></th>
+                <th>Severity</th>
+                <th>Rule</th>
+                <th>Domain</th>
+                <th>Issue &amp; Location</th>
+                <th>Current State</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="findingsBody">
+              <tr><td colspan="7" class="empty-cell">Click "Run Scan" or "Reset Demo Lab" to inspect permissions.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 2: POLICY SNIPPET ANALYZER -->
+      <section id="tab-sandbox" class="tab-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Live Policy &amp; Config Analyzer</h2>
+            <p>Paste any IAM JSON, Terraform HCL, Kubernetes RBAC YAML, Dockerfile, or docker-compose config for instant misconfiguration detection and least-privilege rewriting.</p>
+          </div>
+          <div class="sandbox-controls">
+            <select id="snippetType" class="select-input">
+              <option value="iam_json">AWS / GCP IAM JSON</option>
+              <option value="terraform">Terraform (.tf)</option>
+              <option value="kubernetes">Kubernetes RBAC / Pod YAML</option>
+              <option value="dockerfile">Dockerfile</option>
+              <option value="docker_compose">docker-compose.yml</option>
+              <option value="npmrc">.npmrc Auth Config</option>
+            </select>
+            <button id="loadSampleSnippetBtn" class="btn btn-ghost">Load Sample</button>
+            <button id="analyzeSnippetBtn" class="btn btn-primary">Identify &amp; Correct</button>
+          </div>
+        </div>
+
+        <div class="sandbox-grid">
+          <div class="code-card">
+            <div class="code-card-head">Input Configuration</div>
+            <textarea id="snippetInput" class="code-editor" spellcheck="false"></textarea>
+          </div>
+          <div class="code-card">
+            <div class="code-card-head">
+              <span>Hardened Least-Privilege Output</span>
+              <button id="copyFixedBtn" class="btn btn-ghost btn-sm">Copy Output</button>
+            </div>
+            <pre id="snippetOutput" class="code-preview"></pre>
+          </div>
+        </div>
+
+        <div class="sandbox-findings" id="snippetFindings"></div>
+      </section>
+
+      <!-- TAB 3: CHANGES & ROLLBACK HISTORY -->
+      <section id="tab-history" class="tab-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Remediation History &amp; Rollback</h2>
+            <p>Every file modification and OS ACL change creates an atomic backup snapshot so you can audit changes or roll back safely with one click.</p>
+          </div>
+          <button id="refreshHistoryBtn" class="btn btn-secondary">Refresh History</button>
+        </div>
+        <div id="snapshotsList" class="snapshots-list"></div>
+      </section>
+
+      <!-- TAB 4: POLICY RULEBOOK -->
+      <section id="tab-rules" class="tab-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Built-In Detection &amp; Remediation Rulebook</h2>
+            <p>Standards-aligned rules mapped to CWE and CIS Benchmarks across OS filesystems, Cloud IAM, Kubernetes, and Containers.</p>
+          </div>
+          <input id="ruleSearchInput" type="search" class="search-input" placeholder="Filter rules by ID, CWE, or keyword..." />
+        </div>
+        <div id="rulesGrid" class="rules-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Slide-over Finding Inspector & Diff Drawer -->
+  <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
+  <aside id="inspectorDrawer" class="inspector-drawer hidden" aria-label="Finding details">
+    <div class="drawer-head">
+      <div>
+        <div class="drawer-badges" id="drawerBadges"></div>
+        <h3 id="drawerTitle">Finding Details</h3>
+        <div class="drawer-path" id="drawerPath"></div>
+      </div>
+      <button id="closeDrawerBtn" class="btn btn-ghost btn-sm" aria-label="Close inspector">Close</button>
+    </div>
+
+    <div class="drawer-body">
+      <div class="detail-block">
+        <div class="detail-label">Risk Explanation</div>
+        <p id="drawerDesc"></p>
+      </div>
+      <div class="detail-block">
+        <div class="detail-label">Least-Privilege Recommendation</div>
+        <p id="drawerRec"></p>
+      </div>
+      <div class="detail-grid">
+        <div class="detail-block">
+          <div class="detail-label">Current State</div>
+          <code id="drawerCurrent" class="state-box state-bad"></code>
+        </div>
+        <div class="detail-block">
+          <div class="detail-label">Target State</div>
+          <code id="drawerTarget" class="state-box state-good"></code>
+        </div>
+      </div>
+
+      <div class="detail-block">
+        <div class="detail-label">Remediation Diff Preview</div>
+        <div id="drawerDiff" class="diff-viewer"></div>
+      </div>
+    </div>
+
+    <div class="drawer-foot">
+      <button id="drawerIgnoreBtn" class="btn btn-ghost">Ignore Finding</button>
+      <button id="drawerFixBtn" class="btn btn-success">Apply Auto-Fix</button>
+    </div>
+  </aside>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
