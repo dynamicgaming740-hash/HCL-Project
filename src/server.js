@@ -244,9 +244,32 @@ export function createAppServer(options = {}) {
 
 export function startServer(port = 4310, options = {}) {
   const server = createAppServer(options);
-  return new Promise((resolve) => {
-    server.listen(port, '127.0.0.1', () => {
-      resolve(server);
-    });
+  const maxAttempts = 20;
+
+  return new Promise((resolve, reject) => {
+    let currentPort = port === undefined || port === null ? 4310 : Number(port);
+    let attempts = 0;
+
+    const tryListen = () => {
+      server.once('error', onError);
+      server.listen(currentPort, '127.0.0.1', () => {
+        server.removeListener('error', onError);
+        resolve(server);
+      });
+    };
+
+    const onError = (err) => {
+      if (err.code === 'EADDRINUSE' && attempts < maxAttempts) {
+        attempts += 1;
+        const busyPort = currentPort;
+        currentPort += 1;
+        console.warn(`Port ${busyPort} is already in use; trying port ${currentPort}...`);
+        tryListen();
+      } else {
+        reject(err);
+      }
+    };
+
+    tryListen();
   });
 }

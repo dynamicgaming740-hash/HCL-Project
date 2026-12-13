@@ -155,8 +155,9 @@ async function main() {
     if (!exists) {
       await generateVulnerableLab(sampleDir);
     }
-    await startServer(port, { defaultTarget: sampleDir });
-    console.log(`PermGuard Dashboard running at http://127.0.0.1:${port}`);
+    const server = await startServer(port, { defaultTarget: sampleDir });
+    const actualPort = server.address()?.port || port;
+    console.log(`PermGuard Dashboard running at http://127.0.0.1:${actualPort}`);
     return;
   }
 
